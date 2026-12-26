@@ -9,6 +9,7 @@ import {
   formatContrastRatio,
   formatOklch,
   hexToOklch,
+  hexToRgb,
   normalizeHex,
   oklchToHex,
 } from "../src/index.ts";
@@ -16,7 +17,15 @@ import {
 test("normalizeHex expands 3-digit hex and rejects invalid input", () => {
   assert.equal(normalizeHex("#F0A"), "#ff00aa");
   assert.equal(normalizeHex("2563EB"), "#2563eb");
+  assert.equal(normalizeHex("#ffffffcc"), null);
   assert.equal(normalizeHex("not-a-color"), null);
+});
+
+test("hexToRgb, contrastRatio, and auditContrast throw TypeError instead of false 21:1 PASS on invalid hex", () => {
+  assert.throws(() => hexToRgb("rgb(255,255,255)"), TypeError);
+  assert.throws(() => contrastRatio("not-a-hex", "#ffffff"), TypeError);
+  assert.throws(() => auditContrast("not-a-hex", ["#ffffff"]), TypeError);
+  assert.throws(() => auditContrast("#2563eb", ["#ffffff", "also-invalid"]), TypeError);
 });
 
 test("contrastRatio matches WCAG 2.2 black/white reference (21:1)", () => {
@@ -44,7 +53,6 @@ test("oklchToHex clamps out-of-gamut chroma without shifting perceptual hue", ()
 });
 
 test("findAccessibleColor solves multi-background WCAG 2.2 AA & focus appearance simultaneously", () => {
-  // Amber brand accent fails 4.5:1 on both white (#ffffff) and subtle gray (#f4f6f8)
   assert.ok(contrastRatio("#f59e0b", "#ffffff") < WCAG_THRESHOLDS.AA_NORMAL_TEXT);
 
   const solved = findAccessibleColor("#f59e0b", ["#ffffff", "#f4f6f8"], WCAG_THRESHOLDS.AA_NORMAL_TEXT);
@@ -52,10 +60,17 @@ test("findAccessibleColor solves multi-background WCAG 2.2 AA & focus appearance
   assert.ok(contrastRatio(solved, "#ffffff") >= WCAG_THRESHOLDS.AA_NORMAL_TEXT);
   assert.ok(contrastRatio(solved, "#f4f6f8") >= WCAG_THRESHOLDS.AA_NORMAL_TEXT);
 
-  // Preserves amber hue instead of shifting toward muddy green/brown
   const origHue = hexToOklch("#f59e0b").h;
   const solvedHue = hexToOklch(solved).h;
   assert.ok(Math.abs(origHue - solvedHue) < 4, `Hue shifted from ${origHue} to ${solvedHue}`);
+});
+
+test("findAccessibleColor solves interior lightness bands across mixed dark and light backgrounds", () => {
+  // Light blue (#93c5fd) fails 3:1 against white (#ffffff), while L=0 fails against dark (#1e2226)
+  const solved = findAccessibleColor("#93c5fd", ["#1e2226", "#ffffff"], WCAG_THRESHOLDS.AAA_FOCUS_APPEARANCE);
+  assert.ok(solved !== null, "Expected interior mid-tone blue to satisfy 3:1 against both #1e2226 and #ffffff");
+  assert.ok(contrastRatio(solved, "#1e2226") >= 3);
+  assert.ok(contrastRatio(solved, "#ffffff") >= 3);
 });
 
 test("findAccessibleColor returns null when opposing backgrounds make minRatio impossible", () => {

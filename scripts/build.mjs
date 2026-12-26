@@ -14,7 +14,7 @@ function compile(moduleKind, outExt) {
   const options = {
     target: ts.ScriptTarget.ES2020,
     module: moduleKind,
-    declaration: outExt === ".js",
+    declaration: true,
     strict: true,
     skipLibCheck: true,
     outDir: distDir,
@@ -33,9 +33,10 @@ function compile(moduleKind, outExt) {
   }
   if (outExt === ".cjs") {
     fs.renameSync(path.join(distDir, "index.js"), path.join(distDir, "index.cjs"));
+    fs.renameSync(path.join(distDir, "index.d.ts"), path.join(distDir, "index.d.cts"));
   }
 }
 
 compile(ts.ModuleKind.CommonJS, ".cjs");
 compile(ts.ModuleKind.ES2020, ".js");
-console.log("Built dist/index.js, dist/index.cjs, and dist/index.d.ts");
+console.log("Built dist/index.js, dist/index.d.ts, dist/index.cjs, and dist/index.d.cts");

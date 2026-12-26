@@ -50,8 +50,18 @@ export function normalizeHex(raw: string): string | null {
   return null;
 }
 
+function requireValidHex(raw: string, label: string = "hex color"): string {
+  const normalized = normalizeHex(raw);
+  if (!normalized) {
+    throw new TypeError(
+      `Invalid ${label}: "${raw}". Expected a 3- or 6-digit sRGB hex string (e.g. "#2563eb").`,
+    );
+  }
+  return normalized;
+}
+
 export function hexToRgb(hex: string): RgbColor {
-  const normalized = normalizeHex(hex) ?? "#000000";
+  const normalized = requireValidHex(hex);
   return {
     r: Number.parseInt(normalized.slice(1, 3), 16),
     g: Number.parseInt(normalized.slice(3, 5), 16),
@@ -187,8 +197,9 @@ export function formatOklch(hex: string): string {
 
 /**
  * Finds the perceptually closest sRGB hex color (preserving OKLCH hue) that meets
- * `minRatio` against every background in `backgrounds` simultaneously.
- * Returns null when no lightness value can satisfy all backgrounds at once.
+ * `minRatio` against every background in `backgrounds` simultaneously — including
+ * interior lightness bands when `backgrounds` mixes dark and light surfaces.
+ * Returns null when inputs are invalid or no lightness value can satisfy all backgrounds.
  */
 export function findAccessibleColor(
   sourceHex: string,
@@ -212,40 +223,57 @@ export function findAccessibleColor(
 
   const base = hexToOklch(normalizedSource);
   const candidates: Array<{ hex: string; deltaL: number }> = [];
+  const SAMPLE_STEPS = 64;
 
-  // Search darker direction (L from base.l down to 0)
-  let darkLow = 0;
-  let darkHigh = base.l;
-  if (passesAll(oklchToHex({ ...base, l: 0 }))) {
+  // Find nearest feasible darker anchor L in [0, base.l)
+  let darkAnchor: number | null = null;
+  for (let step = SAMPLE_STEPS; step >= 0; step -= 1) {
+    const sampleL = (base.l * step) / SAMPLE_STEPS;
+    if (sampleL < base.l && passesAll(oklchToHex({ ...base, l: sampleL }))) {
+      darkAnchor = sampleL;
+      break;
+    }
+  }
+  if (darkAnchor !== null) {
+    let low = darkAnchor;
+    let high = base.l;
     for (let i = 0; i < 20; i += 1) {
-      const mid = (darkLow + darkHigh) / 2;
+      const mid = (low + high) / 2;
       if (passesAll(oklchToHex({ ...base, l: mid }))) {
-        darkLow = mid;
+        low = mid;
       } else {
-        darkHigh = mid;
+        high = mid;
       }
     }
-    const darkHex = oklchToHex({ ...base, l: darkLow });
+    const darkHex = oklchToHex({ ...base, l: low });
     if (passesAll(darkHex)) {
-      candidates.push({ hex: darkHex, deltaL: Math.abs(base.l - darkLow) });
+      candidates.push({ hex: darkHex, deltaL: Math.abs(base.l - low) });
     }
   }
 
-  // Search lighter direction (L from base.l up to 1)
-  let lightLow = base.l;
-  let lightHigh = 1;
-  if (passesAll(oklchToHex({ ...base, l: 1 }))) {
+  // Find nearest feasible lighter anchor L in (base.l, 1]
+  let lightAnchor: number | null = null;
+  for (let step = 1; step <= SAMPLE_STEPS; step += 1) {
+    const sampleL = base.l + ((1 - base.l) * step) / SAMPLE_STEPS;
+    if (sampleL > base.l && passesAll(oklchToHex({ ...base, l: sampleL }))) {
+      lightAnchor = sampleL;
+      break;
+    }
+  }
+  if (lightAnchor !== null) {
+    let low = base.l;
+    let high = lightAnchor;
     for (let i = 0; i < 20; i += 1) {
-      const mid = (lightLow + lightHigh) / 2;
+      const mid = (low + high) / 2;
       if (passesAll(oklchToHex({ ...base, l: mid }))) {
-        lightHigh = mid;
+        high = mid;
       } else {
-        lightLow = mid;
+        low = mid;
       }
     }
-    const lightHex = oklchToHex({ ...base, l: lightHigh });
+    const lightHex = oklchToHex({ ...base, l: high });
     if (passesAll(lightHex)) {
-      candidates.push({ hex: lightHex, deltaL: Math.abs(lightHigh - base.l) });
+      candidates.push({ hex: lightHex, deltaL: Math.abs(high - base.l) });
     }
   }
 
@@ -257,15 +285,19 @@ export function findAccessibleColor(
 /**
  * Audits a foreground hex color against one or more surface backgrounds and returns
  * per-background ratios, overall pass/fail status, and the closest hue-preserving OKLCH fix.
+ * Throws TypeError if `foregroundHex` or any background is not a valid 3- or 6-digit hex string.
  */
 export function auditContrast(
   foregroundHex: string,
   backgrounds: ReadonlyArray<string>,
   minRatio: number = WCAG_THRESHOLDS.AA_NORMAL_TEXT,
 ): ContrastAuditResult {
-  const normalizedFg = normalizeHex(foregroundHex) ?? "#000000";
-  const details: BackgroundContrastDetail[] = backgrounds.map((rawBg) => {
-    const bg = normalizeHex(rawBg) ?? "#ffffff";
+  const normalizedFg = requireValidHex(foregroundHex, "foregroundHex");
+  const normalizedBgs = backgrounds.map((rawBg, index) =>
+    requireValidHex(rawBg, `backgrounds[${index}]`),
+  );
+
+  const details: BackgroundContrastDetail[] = normalizedBgs.map((bg) => {
     const ratio = contrastRatio(normalizedFg, bg);
     return {
       background: bg,
@@ -285,7 +317,7 @@ export function auditContrast(
     passes,
     suggestedHex: passes
       ? normalizedFg
-      : findAccessibleColor(normalizedFg, backgrounds, minRatio),
+      : findAccessibleColor(normalizedFg, normalizedBgs, minRatio),
     backgrounds: details,
   };
 }
