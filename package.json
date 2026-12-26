@@ -1,0 +1,59 @@
+{
+  "name": "@sheydin/oklch-contrast",
+  "version": "0.1.0",
+  "description": "Zero-dependency OKLCH color conversion, sRGB binary-search gamut clamping, and multi-background WCAG 2.2 contrast solver.",
+  "license": "MIT",
+  "author": "André Sheydin <info@sheydin.de> (https://sheydin.com)",
+  "homepage": "https://sheydin.com/tools/design-md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sheydin/oklch-contrast.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sheydin/oklch-contrast/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "oklch",
+    "wcag",
+    "wcag-2.2",
+    "accessibility",
+    "a11y",
+    "color-contrast",
+    "srgb-gamut",
+    "design-tokens",
+    "design-systems",
+    "tailwind-v4",
+    "design-md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/index.test.mjs",
+    "prepack": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}
